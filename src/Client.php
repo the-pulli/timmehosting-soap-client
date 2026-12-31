@@ -40,8 +40,9 @@ use SoapFault;
  *   2. Generic invocation for anything not yet wrapped:
  *        $client->call('dns_zone_add', $clientId, $params);
  *
- * The SoapClient itself is injectable (last constructor arg) so tests
- * can pass a stub.
+ * The SoapClient itself is injectable ($soap constructor arg) so tests
+ * can pass a stub. The panel name is checked (letters, digits, hyphens),
+ * the API key is private, and SOAP tracing is off unless $debug is true.
  *
  * Known ISPConfig API quirks worth knowing when calling functions:
  *   - DB names are auto-prefixed with c<client_id> by ISPConfig
@@ -87,10 +88,16 @@ class Client
     public function __construct(
         public readonly string $panel,
         public readonly string $apiUser,
-        #[SensitiveParameter] public readonly string $apiKey,
+        #[SensitiveParameter] private readonly string $apiKey,
         public readonly bool $verifyTls = true,
         ?SoapClient $soap = null,
+        public readonly bool $debug = false,
     ) {
+        // The panel name becomes the host of the URL the API user and key are sent to.
+        if (preg_match('/\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z/i', $panel) !== 1) {
+            throw new Exception('The panel name may hold letters, digits and hyphens only (e.g. "s00q00").');
+        }
+
         $this->soap = $soap ?? $this->makeSoapClient();
 
         $this->sites = new Sites($this);
@@ -115,6 +122,7 @@ class Client
      *   TIMME_SOAP_USER        SOAP remote user (required)
      *   TIMME_SOAP_KEY         SOAP remote password (required)
      *   TIMME_SOAP_VERIFY_TLS  "0"/"false" to skip TLS verification
+     *   TIMME_SOAP_DEBUG       "1"/"true" to keep the last request/response (SOAP trace)
      *
      * For Deployer-driven usage (reading set('timme_*') values), define
      * your own factory in your project — keeping this package free of
@@ -131,7 +139,25 @@ class Client
         $verify = getenv('TIMME_SOAP_VERIFY_TLS');
         $verifyTls = ! in_array(strtolower((string) $verify), ['0', 'false', 'off', 'no'], true);
 
-        return new self($panel, $user, $key, $verifyTls);
+        $debug = in_array(strtolower((string) getenv('TIMME_SOAP_DEBUG')), ['1', 'true', 'on', 'yes'], true);
+
+        return new self($panel, $user, $key, $verifyTls, debug: $debug);
+    }
+
+    /**
+     * The API key and the session id stay out of dump(), var_dump() and Ray.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'panel' => $this->panel,
+            'apiUser' => $this->apiUser,
+            'verifyTls' => $this->verifyTls,
+            'debug' => $this->debug,
+            'loggedIn' => $this->sessionId !== null,
+        ];
     }
 
     private function makeSoapClient(): SoapClient
@@ -143,7 +169,8 @@ class Client
         return new SoapClient(null, [
             'location' => "https://{$this->panel}.meinserver.io:8080/remote/index.php",
             'uri' => "https://{$this->panel}.meinserver.io:8080/remote/",
-            'trace' => 1,
+            // Tracing keeps the last request in memory, and the first one is the login with the API key.
+            'trace' => $this->debug,
             'exceptions' => 1,
             'stream_context' => stream_context_create(['ssl' => $sslOpts]),
         ]);

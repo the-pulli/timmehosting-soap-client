@@ -437,3 +437,51 @@ it('params enums expose the literal ISPConfig magic-string values', function () 
         ->and(SslAction::Create->value)->toBe('create')
         ->and(SslAction::Delete->value)->toBe('del');
 });
+
+it('refuses a panel name that would change the host the credentials go to', function (string $panel) {
+    $calls = [];
+
+    expect(fn () => new Client(panel: $panel, apiUser: 'remote', apiKey: 'secret', soap: makeSoap($calls)))
+        ->toThrow(Exception::class, 'panel name');
+})->with([
+    'other host with path' => ['evil.tld/'],
+    'other host with fragment' => ['evil.tld#'],
+    'dot' => ['s00q00.evil'],
+    'userinfo' => ['user@evil'],
+    'port' => ['evil:8080'],
+    'trailing newline' => ["s00q00\n"],
+    'leading hyphen' => ['-s00q00'],
+    'empty' => [''],
+]);
+
+it('accepts panel names of letters, digits and hyphens', function (string $panel) {
+    $calls = [];
+
+    expect((new Client(panel: $panel, apiUser: 'remote', apiKey: 'secret', soap: makeSoap($calls)))->panel)->toBe($panel);
+})->with(['s00q00', 'S12Q34', 'my-panel-1']);
+
+it('keeps the API key out of reach and out of dumps', function () {
+    $calls = [];
+    $client = new Client(panel: 's00q00', apiUser: 'remote', apiKey: 'top-secret-key', soap: makeSoap($calls));
+
+    expect((new ReflectionProperty(Client::class, 'apiKey'))->isPrivate())->toBeTrue()
+        ->and(print_r($client, true))->not->toContain('top-secret-key')
+        ->and(fn () => $client->apiKey)->toThrow(Error::class);
+
+    $client->clients->find(2);
+
+    expect($calls[0])->toBe(['login', ['remote', 'top-secret-key']])
+        ->and(print_r($client, true))->not->toContain('sid-fake');
+});
+
+it('builds its SOAP client for the panel host with tracing off unless debug is set', function () {
+    $soapOf = fn (Client $client): SoapClient => (new ReflectionProperty(Client::class, 'soap'))->getValue($client);
+    $option = fn (SoapClient $soap, string $name): mixed => (new ReflectionProperty(SoapClient::class, $name))->getValue($soap);
+
+    $default = $soapOf(new Client(panel: 's00q00', apiUser: 'remote', apiKey: 'secret'));
+    $debug = $soapOf(new Client(panel: 's00q00', apiUser: 'remote', apiKey: 'secret', debug: true));
+
+    expect($option($default, 'trace'))->toBeFalse()
+        ->and($option($default, 'location'))->toBe('https://s00q00.meinserver.io:8080/remote/index.php')
+        ->and($option($debug, 'trace'))->toBeTrue();
+});

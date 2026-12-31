@@ -37,8 +37,13 @@ $client = new Client(
     apiUser:   'pulli_server',     // ISPConfig System → Remote Users
     apiKey:    $remoteUserSecret,
     verifyTls: true,               // default; flip to false for self-signed panels
+    debug:     false,              // default; true switches SOAP tracing on
 );
 ```
+
+- `panel` may hold letters, digits and hyphens only. It becomes the host the API user and key are sent to, so any other value throws a `Pulli\TimmeSoapClient\Exception`.
+- The API key cannot be read back from the client (`$client->apiKey` is private) and is left out of `dump()` / `var_dump()`.
+- SOAP tracing (`trace`) is off: with it, ext-soap keeps the last request in memory, and the first request is the login with the API key. Pass `debug: true` (or `TIMME_SOAP_DEBUG=1`) only while debugging.
 
 ### From environment variables
 
@@ -48,6 +53,7 @@ $client = new Client(
 //   TIMME_SOAP_USER        (required) — Remote API username
 //   TIMME_SOAP_KEY         (required) — Remote API password
 //   TIMME_SOAP_VERIFY_TLS  (optional) — set to "0"/"false"/"off"/"no" to disable TLS verification
+//   TIMME_SOAP_DEBUG       (optional) — set to "1"/"true"/"on"/"yes" to switch SOAP tracing on
 $client = Client::fromEnv();
 ```
 

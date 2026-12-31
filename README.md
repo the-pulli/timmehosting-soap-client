@@ -49,7 +49,7 @@ $client = new Client(
 );
 
 // Or from env vars (TIMME_SOAP_PANEL, TIMME_SOAP_USER, TIMME_SOAP_KEY,
-// optional TIMME_SOAP_VERIFY_TLS=0):
+// optional TIMME_SOAP_VERIFY_TLS=0, TIMME_SOAP_DEBUG=1):
 $client = Client::fromEnv();
 
 // PHP / FPM
