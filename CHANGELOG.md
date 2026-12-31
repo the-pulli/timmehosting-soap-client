@@ -2,6 +2,18 @@
 
 All notable changes to `pulli/timmehosting-soap-client` will be documented in this file.
 
+## v1.3.0 - 2026-12-31
+
+### Security
+
+- The panel name must be letters, digits and hyphens. Anything else could point the client, and the login with the API key, at another host.
+- `$apiKey` is private, and `dump()` shows neither the key nor the session id.
+- Requests are only kept for `__getLastRequest()` with `debug: true` or `TIMME_SOAP_DEBUG=1`; the kept request holds the key.
+
+### Changed
+
+- `$client->apiKey` can no longer be read, and the `__getLast…` methods return nothing without `debug`.
+
 ## v1.2.0 - 2026-06-30
 
 ### Added
@@ -43,7 +55,6 @@ $client->sites->add(clientId: 2, params: [
 'active'    => Toggle::Yes->value,             // 'y'
 ]);
 ```
-
 See [USAGE.md → Param-value enums](https://github.com/the-pulli/timmehosting-soap-client/blob/main/USAGE.md#param-value-enums) for the full reference with worked examples for every entity.
 
 ### Compatibility
